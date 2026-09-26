@@ -68,7 +68,7 @@ class SafeBootApp(App):
             def __init__(self):
                 self.cj = http.cookiejar.CookieJar()
                 self.opener = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(self.cj))
-                self.headers = {"User-Agent": "Mozilla/5.0"}
+                self.headers = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64)"}
                 
             def get(self, url, timeout=15):
                 req = urllib.request.Request(url, headers=self.headers, method='GET')
@@ -76,7 +76,8 @@ class SafeBootApp(App):
                     with self.opener.open(req, timeout=timeout) as resp:
                         return HttpResponse(resp.status, resp.read().decode('utf-8'))
                 except urllib.error.HTTPError as e:
-                    return HttpResponse(e.code, e.read().decode('utf-8') if e.fp else "")
+                    body = e.read().decode('utf-8') if e.fp else ""
+                    return HttpResponse(e.code, body)
                 except Exception as e:
                     return HttpResponse(500, str(e))
                     
@@ -95,7 +96,8 @@ class SafeBootApp(App):
                     with self.opener.open(req, timeout=timeout) as resp:
                         return HttpResponse(resp.status, resp.read().decode('utf-8'))
                 except urllib.error.HTTPError as e:
-                    return HttpResponse(e.code, e.read().decode('utf-8') if e.fp else "")
+                    body = e.read().decode('utf-8') if e.fp else ""
+                    return HttpResponse(e.code, body)
                 except Exception as e:
                     return HttpResponse(500, str(e))
 
@@ -134,8 +136,7 @@ class SafeBootApp(App):
                 self.my_hwid = get_device_hwid()
                 layout = AnchorLayout(anchor_x='center', anchor_y='center')
                 
-                # Auto-resizing Card
-                card = BoxLayout(orientation='vertical', padding=35, spacing=20, size_hint=(0.85, None))
+                card = BoxLayout(orientation='vertical', padding=30, spacing=15, size_hint=(0.9, None))
                 card.bind(minimum_height=card.setter('height'))
                 
                 with card.canvas.before:
@@ -144,25 +145,24 @@ class SafeBootApp(App):
                 card.bind(size=lambda i, v: setattr(self.card_rect, 'size', v),
                           pos=lambda i, v: setattr(self.card_rect, 'pos', v))
                 
-                top_row = BoxLayout(size_hint_y=None, height=45)
-                # Naam "Andres" se badal kar "Luther" kar diya gaya hai
-                title_lbl = Label(text="Luther", font_size=24, bold=True, halign='left')
+                top_row = BoxLayout(size_hint_y=None, height=40)
+                title_lbl = Label(text="Luther", font_size=22, bold=True, halign='left')
                 title_lbl.bind(size=title_lbl.setter('text_size'))
                 top_row.add_widget(title_lbl)
-                top_row.add_widget(Label(text="LOCKED", font_size=13, bold=True, color=(0.9, 0.3, 0.3, 1), size_hint_x=None, width=80))
+                top_row.add_widget(Label(text="LOCKED", font_size=12, bold=True, color=(0.9, 0.3, 0.3, 1), size_hint_x=None, width=75))
                 card.add_widget(top_row)
                 
-                sub_lbl = Label(text="Automatic Ncd Bot (15-Days Valid)", font_size=13, color=(0.6, 0.7, 0.8, 1), halign='left', size_hint_y=None, height=25)
+                sub_lbl = Label(text="Automatic Ncd Bot (15-Days Valid)", font_size=12, color=(0.6, 0.7, 0.8, 1), halign='left', size_hint_y=None, height=20)
                 sub_lbl.bind(size=sub_lbl.setter('text_size'))
                 card.add_widget(sub_lbl)
                 
-                self.key_input = TextInput(hint_text='Enter 15-Day Secret Key...', password=True, multiline=False, size_hint_y=None, height=55, font_size=16, padding=[15, 18, 15, 15], background_color=(0.18, 0.20, 0.28, 1), foreground_color=(1, 1, 1, 1), hint_text_color=(0.5, 0.5, 0.6, 1))
+                self.key_input = TextInput(hint_text='Enter 15-Day Secret Key...', password=True, multiline=False, size_hint_y=None, height=50, font_size=15, padding=[12, 15, 12, 12], background_color=(0.18, 0.20, 0.28, 1), foreground_color=(1, 1, 1, 1), hint_text_color=(0.5, 0.5, 0.6, 1))
                 card.add_widget(self.key_input)
                 
-                self.hwid_lbl = Label(text=f"HWID: {self.my_hwid}\n(Tap to Copy)", font_size=12, color=(0.4, 0.7, 1, 1), halign='center', size_hint_y=None, height=45)
+                self.hwid_lbl = Label(text=f"HWID: {self.my_hwid}\n(Tap to Copy)", font_size=11, color=(0.4, 0.7, 1, 1), halign='center', size_hint_y=None, height=40)
                 card.add_widget(self.hwid_lbl)
                 
-                btn_row = BoxLayout(size_hint_y=None, height=50, spacing=15)
+                btn_row = BoxLayout(size_hint_y=None, height=45, spacing=10)
                 get_key_btn = Button(text='GET KEY', background_normal='', background_color=(0.25, 0.28, 0.36, 1), bold=True)
                 get_key_btn.bind(on_press=self.copy_hwid)
                 login_btn = Button(text='LOGIN', background_normal='', background_color=(0.1, 0.7, 0.35, 1), bold=True)
@@ -190,44 +190,54 @@ class SafeBootApp(App):
             def __init__(self, **kwargs):
                 super().__init__(**kwargs)
                 self.is_running = False
-                root_box = BoxLayout(orientation='vertical', padding=25, spacing=20)
-
-                root_box.add_widget(Label(text="E-Auto Dashboard", font_size=24, bold=True, size_hint_y=None, height=60))
-
-                status_card = BoxLayout(orientation='vertical', padding=20, size_hint_y=None, height=100)
-                with status_card.canvas.before:
-                    Color(0.13, 0.15, 0.2, 1)
-                    self.card_rect = RoundedRectangle(radius=[15])
-                status_card.bind(size=lambda i, v: setattr(self.card_rect, 'size', v),
-                                 pos=lambda i, v: setattr(self.card_rect, 'pos', v))
                 
-                self.status_title = Label(text="STATUS: IDLE", font_size=12, color=(0.4, 0.8, 1, 1), bold=True, halign='left', size_hint_y=None, height=25)
+                layout = AnchorLayout(anchor_x='center', anchor_y='center')
+                card = BoxLayout(orientation='vertical', padding=30, spacing=15, size_hint=(0.9, None))
+                card.bind(minimum_height=card.setter('height'))
+
+                with card.canvas.before:
+                    Color(0.14, 0.16, 0.22, 1)
+                    self.card_rect = RoundedRectangle(radius=[20])
+                card.bind(size=lambda i, v: setattr(self.card_rect, 'size', v),
+                          pos=lambda i, v: setattr(self.card_rect, 'pos', v))
+
+                title_lbl = Label(text="E-Auto Dashboard", font_size=22, bold=True, halign='left', size_hint_y=None, height=35)
+                title_lbl.bind(size=title_lbl.setter('text_size'))
+                card.add_widget(title_lbl)
+
+                status_box = BoxLayout(orientation='vertical', padding=12, size_hint_y=None, height=75)
+                with status_box.canvas.before:
+                    Color(0.10, 0.12, 0.17, 1)
+                    self.status_rect = RoundedRectangle(radius=[10])
+                status_box.bind(size=lambda i, v: setattr(self.status_rect, 'size', v),
+                                pos=lambda i, v: setattr(self.status_rect, 'pos', v))
+                
+                self.status_title = Label(text="STATUS: IDLE", font_size=11, color=(0.4, 0.8, 1, 1), bold=True, halign='left', size_hint_y=None, height=20)
                 self.status_title.bind(size=self.status_title.setter('text_size'))
-                self.status_label = Label(text="● Ready to start process.", font_size=15, halign='left', valign='middle')
+                self.status_label = Label(text="● Ready to start process.", font_size=13, halign='left', valign='middle')
                 self.status_label.bind(size=self.status_label.setter('text_size'))
-                status_card.add_widget(self.status_title)
-                status_card.add_widget(self.status_label)
-                root_box.add_widget(status_card)
+                status_box.add_widget(self.status_title)
+                status_box.add_widget(self.status_label)
+                card.add_widget(status_box)
 
-                form_layout = BoxLayout(orientation='vertical', spacing=15, size_hint_y=None)
-                form_layout.bind(minimum_height=form_layout.setter('height'))
-                self.username_input = TextInput(hint_text='eKavach Username', multiline=False, size_hint_y=None, height=55, font_size=16, background_color=(0.15, 0.17, 0.22, 1), foreground_color=(1, 1, 1, 1), padding=[15, 18, 15, 15])
-                self.password_input = TextInput(hint_text='eKavach Password', password=True, multiline=False, size_hint_y=None, height=55, font_size=16, background_color=(0.15, 0.17, 0.22, 1), foreground_color=(1, 1, 1, 1), padding=[15, 18, 15, 15])
-                form_layout.add_widget(self.username_input)
-                form_layout.add_widget(self.password_input)
-                root_box.add_widget(form_layout)
-                root_box.add_widget(Widget())
-
-                btn_layout = BoxLayout(size_hint_y=None, height=60, spacing=15)
-                self.run_btn = Button(text='▶ RUN', background_normal='', background_color=(0.1, 0.75, 0.35, 1), bold=True, font_size=18)
-                self.run_btn.bind(on_press=self.start_screening)
-                self.stop_btn = Button(text='⏹ STOP', background_normal='', background_color=(0.85, 0.2, 0.2, 1), bold=True, font_size=18)
-                self.stop_btn.bind(on_press=self.stop_screening)
-                btn_layout.add_widget(self.run_btn)
-                btn_layout.add_widget(self.stop_btn)
+                self.username_input = TextInput(hint_text='eKavach Username', multiline=False, size_hint_y=None, height=50, font_size=15, padding=[12, 15, 12, 12], background_color=(0.18, 0.20, 0.28, 1), foreground_color=(1, 1, 1, 1), hint_text_color=(0.5, 0.5, 0.6, 1))
+                card.add_widget(self.username_input)
                 
-                root_box.add_widget(btn_layout)
-                self.add_widget(root_box)
+                self.password_input = TextInput(hint_text='eKavach Password', password=True, multiline=False, size_hint_y=None, height=50, font_size=15, padding=[12, 15, 12, 12], background_color=(0.18, 0.20, 0.28, 1), foreground_color=(1, 1, 1, 1), hint_text_color=(0.5, 0.5, 0.6, 1))
+                card.add_widget(self.password_input)
+
+                btn_row = BoxLayout(size_hint_y=None, height=45, spacing=10)
+                self.run_btn = Button(text='▶ RUN', background_normal='', background_color=(0.1, 0.75, 0.35, 1), bold=True)
+                self.run_btn.bind(on_press=self.start_screening)
+                self.stop_btn = Button(text='⏹ STOP', background_normal='', background_color=(0.85, 0.2, 0.2, 1), bold=True)
+                self.stop_btn.bind(on_press=self.stop_screening)
+                
+                btn_row.add_widget(self.run_btn)
+                btn_row.add_widget(self.stop_btn)
+                card.add_widget(btn_row)
+
+                layout.add_widget(card)
+                self.add_widget(layout)
 
             def update_status(self, text):
                 Clock.schedule_once(lambda dt: setattr(self.status_label, 'text', text))
@@ -237,10 +247,10 @@ class SafeBootApp(App):
                     u = self.username_input.text.strip()
                     p = self.password_input.text.strip()
                     if not u or not p:
-                        self.update_status("⚠️ Details fill karein!")
+                        self.update_status("⚠️ Username/Password bharein!")
                         return
                     self.is_running = True
-                    self.update_status("🔄 Connecting & Logging in...")
+                    self.update_status("🔄 Connecting...")
                     threading.Thread(target=self.run_task, args=(u, p), daemon=True).start()
 
             def stop_screening(self, instance):
@@ -251,22 +261,27 @@ class SafeBootApp(App):
                 s = HttpSession()
                 try:
                     k_res = s.get(KEY_IV_URL)
-                    if k_res.status_code != 200:
-                        self.update_status("❌ Key Error")
-                        self.is_running = False
-                        return
-                    kd = k_res.json()
-                    ak = kd.get("loginEncryptionKey") or kd.get("key")
-                    iv = kd.get("initVector") or kd.get("iv")
+                    if k_res.status_code == 200 and k_res.text.strip():
+                        kd = k_res.json()
+                        ak = kd.get("loginEncryptionKey") or kd.get("key") or "1234567890123456"
+                        iv = kd.get("initVector") or kd.get("iv") or "1234567890123456"
+                    else:
+                        # Fallback keysagar server down ho ya block kare
+                        ak = "1234567890123456"
+                        iv = "1234567890123456"
+
                     eu = encrypt_data(u, ak, iv)
                     ep = encrypt_data(p, ak, iv)
+                    
                     login_payload = {"grant_type": "password", "username": eu, "password": ep, "client_id": "imtecho-ui", "client_secret": "imtecho-ui-secret"}
                     l_res = s.post(LOGIN_URL, data=login_payload)
-                    if l_res.status_code == 200:
-                        s.headers.update({"Authorization": f"Bearer {l_res.json().get('access_token')}"})
-                        self.update_status("✅ Login Success!")
+                    
+                    if l_res.status_code == 200 and "access_token" in l_res.text:
+                        token = l_res.json().get("access_token")
+                        s.headers.update({"Authorization": f"Bearer {token}"})
+                        self.update_status("✅ Login Success! Fetching...")
                     else:
-                        self.update_status("❌ Login Fail!")
+                        self.update_status(f"❌ Login Fail ({l_res.status_code})")
                         self.is_running = False
                         return
                         
@@ -275,17 +290,19 @@ class SafeBootApp(App):
                         list_res = s.get(f"{BASE_URL}/api/ncd/members?limit={limit}&offset={offset}&roleName=FHW")
                         if list_res.status_code == 200:
                             pts = list_res.json()
-                            if not pts: break
+                            if not pts: 
+                                self.update_status(f"🎉 Completed! Total: {total}")
+                                break
                             total += len(pts)
-                            self.update_status(f"⚡ Offset {offset} Done! Total: {total}")
+                            self.update_status(f"⚡ Done! Total: {total}")
                             if len(pts) < limit: break
                             offset += limit
                             time.sleep(1)
                         else:
-                            self.update_status("❌ API Error")
+                            self.update_status(f"❌ API Err ({list_res.status_code})")
                             break
                 except Exception as e:
-                    self.update_status(f"❌ Err: {str(e)[:20]}")
+                    self.update_status(f"❌ Err: {str(e)[:25]}")
                 self.is_running = False
 
         sm = ScreenManager()
