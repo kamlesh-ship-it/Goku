@@ -1,6 +1,5 @@
 import threading
 import time
-import random
 import os
 import uuid
 import hashlib
@@ -10,10 +9,9 @@ import urllib.request
 import urllib.parse
 import urllib.error
 import http.cookiejar
-
-from Crypto.Cipher import AES
-from Crypto.Util.Padding import pad
 import base64
+
+import pyaes
 
 from kivy.app import App
 from kivy.uix.boxlayout import BoxLayout
@@ -33,7 +31,7 @@ LOGIN_URL = f"{BASE_URL}/oauth2/token"
 
 SECRET_SALT = "EAUTO_SECRET_KEY_2026"
 
-# --- In-built Robust HTTP Session (No external requests library needed) ---
+# --- In-built HTTP Session ---
 class HttpResponse:
     def __init__(self, status_code, text):
         self.status_code = status_code
@@ -109,6 +107,18 @@ def generate_valid_key(hwid):
     combined = hwid + period + SECRET_SALT
     return hashlib.md5(combined.encode()).hexdigest()[:8].upper()
 
+def encrypt_data(plain_text, key, iv):
+    # AES-CBC padding
+    bs = 16
+    pad_len = bs - len(plain_text) % bs
+    padding = chr(pad_len) * pad_len
+    padded_text = plain_text + padding
+    
+    aes = pyaes.AESModeOfOperationCBC(key.encode('utf-8'), iv=iv.encode('utf-8'))
+    encrypted = b''
+    for i in range(0, len(padded_text), 16):
+        encrypted += aes.encrypt(padded_text[i:i+16])
+    return base64.b64encode(encrypted).decode('utf-8')
 
 # --- SCREEN 1: LOCK / AUTHENTICATION ---
 class LockScreen(Screen):
@@ -301,11 +311,6 @@ class DashboardScreen(Screen):
             self.update_status(f"❌ Connection Error: {e}")
             self.is_running = False
             return
-
-        def encrypt_data(plain_text, key, iv):
-            cipher = AES.new(key.encode('utf-8'), AES.MODE_CBC, iv.encode('utf-8'))
-            padded = pad(plain_text.encode('utf-8'), AES.block_size)
-            return base64.b64encode(cipher.encrypt(padded)).decode('utf-8')
 
         try:
             encrypted_user = encrypt_data(my_username, aes_key, init_vector)
