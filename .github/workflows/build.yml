@@ -34,8 +34,9 @@ jobs:
           pip install --upgrade Cython==0.29.33 virtualenv
           pip install buildozer
 
-      - name: Build with Buildozer
+      - name: Clean Old Cache and Build
         run: |
+          rm -rf .buildozer
           buildozer -v android debug
 
       - name: Upload APK Artifact
