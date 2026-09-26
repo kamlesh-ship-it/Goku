@@ -8,30 +8,24 @@ from kivy.uix.boxlayout import BoxLayout
 
 class SafeBootApp(App):
     def build(self):
-        # Ekdum basic UI jo kisi bhi halat mein crash nahi hogi
-        Window.clearcolor = (0.1, 0.1, 0.2, 1)
+        Window.clearcolor = (0.08, 0.09, 0.12, 1)
         self.sv = ScrollView()
         self.lbl = Label(
-            text="System Booting... Please wait 2 seconds.\nChecking device compatibility...", 
-            font_size=18, halign="left", valign="top", size_hint_y=None, color=(1,1,1,1)
+            text="Initializing System...\nPlease wait.", 
+            font_size=18, halign="center", valign="middle", size_hint_y=None, color=(0.8,0.9,1,1)
         )
         self.lbl.bind(width=lambda *x: self.lbl.setter('text_size')(self.lbl, (self.lbl.width, None)),
                       texture_size=lambda *x: self.lbl.setter('height')(self.lbl, self.lbl.texture_size[1] + 50))
         self.sv.add_widget(self.lbl)
         
-        # 2 second delay so Kivy fully renders the screen before any heavy lifting
-        Clock.schedule_once(self.load_modules, 2.0)
+        Clock.schedule_once(self.load_modules, 1.0)
         return self.sv
 
     def load_modules(self, dt):
         try:
-            self.lbl.text += "\nLoading internal modules..."
-            # SAARI HEAVY LIBRARIES YAHAN LOAD HONGI TAAKI ERROR SCREEN PAR AAYE
             self.run_real_ui()
-
         except Exception as e:
-            # Agar koi bhi Python/Import error aayi toh LAAL screen par dikhegi, app band nahi hogi!
-            self.lbl.text = f"PYTHON ERROR FOUND:\n\n{traceback.format_exc()}"
+            self.lbl.text = f"CRASH DETECTED:\n\n{traceback.format_exc()}"
             Window.clearcolor = (0.6, 0, 0, 1)
 
     def run_real_ui(self):
@@ -56,8 +50,6 @@ class SafeBootApp(App):
         from kivy.uix.screenmanager import ScreenManager, Screen
         from kivy.graphics import Color, RoundedRectangle, Rectangle
         from kivy.core.clipboard import Clipboard
-
-        self.lbl.text += "\nModules loaded successfully! Starting Main App..."
 
         BASE_URL = "https://ekavach.upnrhm.gov.in"
         KEY_IV_URL = f"{BASE_URL}/api/login/get-key-and-iv"
@@ -114,7 +106,6 @@ class SafeBootApp(App):
                 hwid_file = os.path.join(data_dir, "hwid.txt")
                 if os.path.exists(hwid_file):
                     with open(hwid_file, "r") as f: return f.read().strip()
-                # Crash proof UUID generation for Android 11+
                 random_id = str(time.time()) + str(random.randint(1000, 9999))
                 hwid = hashlib.md5(random_id.encode()).hexdigest()[:12].upper()
                 with open(hwid_file, "w") as f: f.write(hwid)
@@ -142,31 +133,39 @@ class SafeBootApp(App):
                 super().__init__(**kwargs)
                 self.my_hwid = get_device_hwid()
                 layout = AnchorLayout(anchor_x='center', anchor_y='center')
-                card = BoxLayout(orientation='vertical', padding=25, spacing=15, size_hint=(0.85, None), height=390)
+                
+                # Auto-resizing Card
+                card = BoxLayout(orientation='vertical', padding=35, spacing=20, size_hint=(0.85, None))
+                card.bind(minimum_height=card.setter('height'))
+                
                 with card.canvas.before:
                     Color(0.14, 0.16, 0.22, 1)
-                    self.card_rect = RoundedRectangle(size=card.size, pos=card.pos, radius=[20])
+                    self.card_rect = RoundedRectangle(radius=[20])
                 card.bind(size=lambda i, v: setattr(self.card_rect, 'size', v),
                           pos=lambda i, v: setattr(self.card_rect, 'pos', v))
                 
-                top_row = BoxLayout(size_hint_y=None, height=40)
-                title_lbl = Label(text="Andres", font_size=24, bold=True, halign='left')
+                top_row = BoxLayout(size_hint_y=None, height=45)
+                # Naam "Andres" se badal kar "Luther" kar diya gaya hai
+                title_lbl = Label(text="Luther", font_size=24, bold=True, halign='left')
                 title_lbl.bind(size=title_lbl.setter('text_size'))
                 top_row.add_widget(title_lbl)
-                top_row.add_widget(Label(text="  LOCKED  ", font_size=12, bold=True, color=(0.9, 0.3, 0.3, 1), size_hint=(None, None), size=(80, 30)))
+                top_row.add_widget(Label(text="LOCKED", font_size=13, bold=True, color=(0.9, 0.3, 0.3, 1), size_hint_x=None, width=80))
                 card.add_widget(top_row)
                 
-                card.add_widget(Label(text="Automatic Ncd Bot (15-Days Valid)", font_size=12, color=(0.5, 0.6, 0.7, 1), size_hint_y=None, height=20))
-                self.key_input = TextInput(hint_text='Enter 15-Day Secret Key...', password=True, multiline=False, size_hint_y=None, height=50)
+                sub_lbl = Label(text="Automatic Ncd Bot (15-Days Valid)", font_size=13, color=(0.6, 0.7, 0.8, 1), halign='left', size_hint_y=None, height=25)
+                sub_lbl.bind(size=sub_lbl.setter('text_size'))
+                card.add_widget(sub_lbl)
+                
+                self.key_input = TextInput(hint_text='Enter 15-Day Secret Key...', password=True, multiline=False, size_hint_y=None, height=55, font_size=16, padding=[15, 18, 15, 15], background_color=(0.18, 0.20, 0.28, 1), foreground_color=(1, 1, 1, 1), hint_text_color=(0.5, 0.5, 0.6, 1))
                 card.add_widget(self.key_input)
                 
-                self.hwid_lbl = Label(text=f"HWID: {self.my_hwid} (Tap to Copy)", font_size=11, color=(0.4, 0.7, 1, 1), size_hint_y=None, height=25)
+                self.hwid_lbl = Label(text=f"HWID: {self.my_hwid}\n(Tap to Copy)", font_size=12, color=(0.4, 0.7, 1, 1), halign='center', size_hint_y=None, height=45)
                 card.add_widget(self.hwid_lbl)
                 
-                btn_row = BoxLayout(size_hint_y=None, height=45, spacing=10)
-                get_key_btn = Button(text='GET KEY', background_color=(0.25, 0.28, 0.36, 1), bold=True)
+                btn_row = BoxLayout(size_hint_y=None, height=50, spacing=15)
+                get_key_btn = Button(text='GET KEY', background_normal='', background_color=(0.25, 0.28, 0.36, 1), bold=True)
                 get_key_btn.bind(on_press=self.copy_hwid)
-                login_btn = Button(text='LOGIN', background_color=(0.1, 0.7, 0.35, 1), bold=True)
+                login_btn = Button(text='LOGIN', background_normal='', background_color=(0.1, 0.7, 0.35, 1), bold=True)
                 login_btn.bind(on_press=self.verify_key)
                 
                 btn_row.add_widget(get_key_btn)
@@ -177,44 +176,52 @@ class SafeBootApp(App):
 
             def copy_hwid(self, instance):
                 Clipboard.copy(self.my_hwid)
-                self.hwid_lbl.text = "✅ HWID Copied!"
+                self.hwid_lbl.text = "✅ HWID Copied to Clipboard!"
+                self.hwid_lbl.color = (0.2, 0.9, 0.4, 1)
 
             def verify_key(self, instance):
                 if self.key_input.text.strip().upper() == generate_valid_key(self.my_hwid):
                     self.manager.current = 'dashboard'
                 else:
-                    self.hwid_lbl.text = "❌ Invalid Key!"
+                    self.hwid_lbl.text = "❌ Invalid ya Expired Key!"
                     self.hwid_lbl.color = (1, 0.3, 0.3, 1)
 
         class DashboardScreen(Screen):
             def __init__(self, **kwargs):
                 super().__init__(**kwargs)
                 self.is_running = False
-                root_box = BoxLayout(orientation='vertical', padding=20, spacing=15)
-                root_box.add_widget(Label(text="E-Auto Automation Pro", font_size=22, bold=True, size_hint_y=None, height=50))
+                root_box = BoxLayout(orientation='vertical', padding=25, spacing=20)
 
-                status_card = BoxLayout(orientation='vertical', padding=15, size_hint_y=None, height=85)
+                root_box.add_widget(Label(text="E-Auto Dashboard", font_size=24, bold=True, size_hint_y=None, height=60))
+
+                status_card = BoxLayout(orientation='vertical', padding=20, size_hint_y=None, height=100)
                 with status_card.canvas.before:
                     Color(0.13, 0.15, 0.2, 1)
-                    self.card_rect = RoundedRectangle(size=status_card.size, pos=status_card.pos, radius=[12])
+                    self.card_rect = RoundedRectangle(radius=[15])
                 status_card.bind(size=lambda i, v: setattr(self.card_rect, 'size', v),
                                  pos=lambda i, v: setattr(self.card_rect, 'pos', v))
                 
-                self.status_label = Label(text="● Ready", font_size=14, halign='left', valign='middle')
+                self.status_title = Label(text="STATUS: IDLE", font_size=12, color=(0.4, 0.8, 1, 1), bold=True, halign='left', size_hint_y=None, height=25)
+                self.status_title.bind(size=self.status_title.setter('text_size'))
+                self.status_label = Label(text="● Ready to start process.", font_size=15, halign='left', valign='middle')
                 self.status_label.bind(size=self.status_label.setter('text_size'))
+                status_card.add_widget(self.status_title)
                 status_card.add_widget(self.status_label)
                 root_box.add_widget(status_card)
 
-                self.u_in = TextInput(hint_text='Username', multiline=False, size_hint_y=None, height=50)
-                self.p_in = TextInput(hint_text='Password', password=True, multiline=False, size_hint_y=None, height=50)
-                root_box.add_widget(self.u_in)
-                root_box.add_widget(self.p_in)
+                form_layout = BoxLayout(orientation='vertical', spacing=15, size_hint_y=None)
+                form_layout.bind(minimum_height=form_layout.setter('height'))
+                self.username_input = TextInput(hint_text='eKavach Username', multiline=False, size_hint_y=None, height=55, font_size=16, background_color=(0.15, 0.17, 0.22, 1), foreground_color=(1, 1, 1, 1), padding=[15, 18, 15, 15])
+                self.password_input = TextInput(hint_text='eKavach Password', password=True, multiline=False, size_hint_y=None, height=55, font_size=16, background_color=(0.15, 0.17, 0.22, 1), foreground_color=(1, 1, 1, 1), padding=[15, 18, 15, 15])
+                form_layout.add_widget(self.username_input)
+                form_layout.add_widget(self.password_input)
+                root_box.add_widget(form_layout)
                 root_box.add_widget(Widget())
 
-                btn_layout = BoxLayout(size_hint_y=None, height=55, spacing=15)
-                self.run_btn = Button(text='▶ RUN', background_color=(0.1, 0.75, 0.35, 1), bold=True)
+                btn_layout = BoxLayout(size_hint_y=None, height=60, spacing=15)
+                self.run_btn = Button(text='▶ RUN', background_normal='', background_color=(0.1, 0.75, 0.35, 1), bold=True, font_size=18)
                 self.run_btn.bind(on_press=self.start_screening)
-                self.stop_btn = Button(text='⏹ STOP', background_color=(0.85, 0.2, 0.2, 1), bold=True)
+                self.stop_btn = Button(text='⏹ STOP', background_normal='', background_color=(0.85, 0.2, 0.2, 1), bold=True, font_size=18)
                 self.stop_btn.bind(on_press=self.stop_screening)
                 btn_layout.add_widget(self.run_btn)
                 btn_layout.add_widget(self.stop_btn)
@@ -227,13 +234,13 @@ class SafeBootApp(App):
 
             def start_screening(self, instance):
                 if not self.is_running:
-                    u = self.u_in.text.strip()
-                    p = self.p_in.text.strip()
+                    u = self.username_input.text.strip()
+                    p = self.password_input.text.strip()
                     if not u or not p:
                         self.update_status("⚠️ Details fill karein!")
                         return
                     self.is_running = True
-                    self.update_status("🔄 Starting...")
+                    self.update_status("🔄 Connecting & Logging in...")
                     threading.Thread(target=self.run_task, args=(u, p), daemon=True).start()
 
             def stop_screening(self, instance):
@@ -281,8 +288,6 @@ class SafeBootApp(App):
                     self.update_status(f"❌ Err: {str(e)[:20]}")
                 self.is_running = False
 
-        # Buildozer ke purane root element ko theek se replace karna
-        Window.clearcolor = (0.08, 0.09, 0.12, 1)
         sm = ScreenManager()
         sm.add_widget(LockScreen(name='lock'))
         sm.add_widget(DashboardScreen(name='dashboard'))
