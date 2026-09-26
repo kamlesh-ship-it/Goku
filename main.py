@@ -1,11 +1,16 @@
 import threading
 import time
 import random
-import requests
 import os
 import uuid
 import hashlib
 import datetime
+import json
+import urllib.request
+import urllib.parse
+import urllib.error
+import http.cookiejar
+
 from Crypto.Cipher import AES
 from Crypto.Util.Padding import pad
 import base64
@@ -28,42 +33,84 @@ LOGIN_URL = f"{BASE_URL}/oauth2/token"
 
 SECRET_SALT = "EAUTO_SECRET_KEY_2026"
 
+# --- In-built Robust HTTP Session (No external requests library needed) ---
+class HttpResponse:
+    def __init__(self, status_code, text):
+        self.status_code = status_code
+        self.text = text
+
+    def json(self):
+        try:
+            return json.loads(self.text)
+        except Exception:
+            return {}
+
+class HttpSession:
+    def __init__(self):
+        self.cj = http.cookiejar.CookieJar()
+        self.opener = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(self.cj))
+        self.headers = {"User-Agent": "Mozilla/5.0"}
+
+    def get(self, url, timeout=15):
+        req = urllib.request.Request(url, headers=self.headers, method='GET')
+        try:
+            with self.opener.open(req, timeout=timeout) as resp:
+                return HttpResponse(resp.status, resp.read().decode('utf-8'))
+        except urllib.error.HTTPError as e:
+            body = e.read().decode('utf-8') if e.fp else ""
+            return HttpResponse(e.code, body)
+
+    def post(self, url, data=None, json_data=None, headers=None, timeout=15):
+        all_headers = self.headers.copy()
+        if headers:
+            all_headers.update(headers)
+        encoded_data = None
+        if data is not None:
+            if isinstance(data, dict):
+                encoded_data = urllib.parse.urlencode(data).encode('utf-8')
+            elif isinstance(data, str):
+                encoded_data = data.encode('utf-8')
+        elif json_data is not None:
+            all_headers['Content-Type'] = 'application/json'
+            encoded_data = json.dumps(json_data).encode('utf-8')
+
+        req = urllib.request.Request(url, data=encoded_data, headers=all_headers, method='POST')
+        try:
+            with self.opener.open(req, timeout=timeout) as resp:
+                return HttpResponse(resp.status, resp.read().decode('utf-8'))
+        except urllib.error.HTTPError as e:
+            body = e.read().decode('utf-8') if e.fp else ""
+            return HttpResponse(e.code, body)
+
+
 def get_device_hwid():
-    """Device ka unique HWID generate ya read karne ke liye"""
     try:
-        from kivy.app import App
         data_dir = App.get_running_app().user_data_dir
-    except:
+    except Exception:
         data_dir = "."
-    
-    if not os.path.exists(data_dir):
-        os.makedirs(data_dir, exist_ok=True)
-        
+    os.makedirs(data_dir, exist_ok=True)
     hwid_file = os.path.join(data_dir, "hwid.txt")
     if os.path.exists(hwid_file):
         with open(hwid_file, "r") as f:
-            hwid = f.read().strip()
-    else:
-        raw_id = str(uuid.uuid4()) + str(uuid.getnode())
-        hwid = hashlib.md5(raw_id.encode()).hexdigest()[:12].upper()
-        with open(hwid_file, "w") as f:
-            f.write(hwid)
+            return f.read().strip()
+    raw_id = str(uuid.uuid4()) + str(uuid.getnode())
+    hwid = hashlib.md5(raw_id.encode()).hexdigest()[:12].upper()
+    with open(hwid_file, "w") as f:
+        f.write(hwid)
     return hwid
 
 def get_current_time_period():
-    """Mahine ko 2 hisso mein baatata hai: 1 se 15 taarik (Period 1), 16 se ant (Period 2)"""
     now = datetime.datetime.now()
     half = 1 if now.day <= 15 else 2
     return f"{now.year}-{now.month}-{half}"
 
 def generate_valid_key(hwid):
-    """HWID aur 15-din ke time period ko mila kar dynamic key banata hai"""
     period = get_current_time_period()
     combined = hwid + period + SECRET_SALT
     return hashlib.md5(combined.encode()).hexdigest()[:8].upper()
 
 
-# --- 1. LOCK SCREEN ---
+# --- SCREEN 1: LOCK / AUTHENTICATION ---
 class LockScreen(Screen):
     def __init__(self, **kwargs):
         super().__init__(**kwargs)
@@ -110,11 +157,9 @@ class LockScreen(Screen):
         
         self.hwid_lbl = Label(text=f"HWID: {self.my_hwid} (Tap to Copy)", font_size=11, color=(0.4, 0.7, 1, 1), halign='center', size_hint_y=None, height=25)
         card.add_widget(self.hwid_lbl)
-        
         card.add_widget(Widget(size_hint_y=None, height=10))
         
         btn_row = BoxLayout(size_hint_y=None, height=45, spacing=10)
-        
         get_key_btn = Button(text='GET KEY', background_normal='', background_color=(0.25, 0.28, 0.36, 1), color=(1,1,1,1), bold=True)
         get_key_btn.bind(on_press=self.copy_hwid)
         
@@ -140,7 +185,6 @@ class LockScreen(Screen):
     def verify_key(self, instance):
         entered_key = self.key_input.text.strip().upper()
         expected_key = generate_valid_key(self.my_hwid)
-        
         if entered_key == expected_key:
             self.manager.current = 'dashboard'
         else:
@@ -148,7 +192,7 @@ class LockScreen(Screen):
             self.hwid_lbl.color = (1, 0.3, 0.3, 1)
 
 
-# --- 2. MAIN DASHBOARD SCREEN ---
+# --- SCREEN 2: MAIN DASHBOARD ---
 class DashboardScreen(Screen):
     def __init__(self, **kwargs):
         super().__init__(**kwargs)
@@ -175,13 +219,11 @@ class DashboardScreen(Screen):
         
         self.status_label = Label(text="● Ready to start screening process.", font_size=14, color=(0.8, 0.9, 1, 1), halign='left', valign='middle')
         self.status_label.bind(size=self.status_label.setter('text_size'))
-        
         status_card.add_widget(self.status_title)
         status_card.add_widget(self.status_label)
         root.add_widget(status_card)
 
         form_layout = BoxLayout(orientation='vertical', spacing=10, size_hint_y=None, height=120)
-        
         self.username_input = TextInput(
             hint_text='eKavach Username', 
             multiline=False, 
@@ -207,11 +249,9 @@ class DashboardScreen(Screen):
         )
         form_layout.add_widget(self.password_input)
         root.add_widget(form_layout)
-
         root.add_widget(Widget())
 
         btn_layout = BoxLayout(size_hint_y=None, height=55, spacing=15)
-        
         self.run_btn = Button(text='▶ RUN', background_normal='', background_color=(0.1, 0.75, 0.35, 1), color=(1,1,1,1), bold=True, font_size=18)
         self.run_btn.bind(on_press=self.start_screening)
         btn_layout.add_widget(self.run_btn)
@@ -227,7 +267,7 @@ class DashboardScreen(Screen):
         self.card_rect.size = args[0]
         self.card_rect.pos = args[1]
 
-    def update_status(self, text, is_error=False):
+    def update_status(self, text):
         Clock.schedule_once(lambda dt: setattr(self.status_label, 'text', text))
 
     def start_screening(self, instance):
@@ -246,7 +286,7 @@ class DashboardScreen(Screen):
         self.update_status("🛑 Process rok diya gaya hai.")
 
     def run_task(self, my_username, my_password):
-        session = requests.Session()
+        session = HttpSession()
         try:
             key_res = session.get(KEY_IV_URL, timeout=15)
             if key_res.status_code == 200:
@@ -334,14 +374,14 @@ class DashboardScreen(Screen):
                 else:
                     self.update_status(f"❌ Fetch Error: {list_res.status_code}")
                     break
-            except Exception as e:
+            except Exception:
                 time.sleep(2)
                 continue
 
         self.is_running = False
 
 
-# --- 3. MAIN APP CONTROLLER ---
+# --- APP RUNNER ---
 class EAutoApp(App):
     def build(self):
         self.title = "E-Auto Pro"
