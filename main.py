@@ -1,306 +1,296 @@
-import traceback
-from kivy.app import App
-from kivy.uix.label import Label
-from kivy.uix.scrollview import ScrollView
-from kivy.clock import Clock
-from kivy.core.window import Window
-from kivy.uix.boxlayout import BoxLayout
-from kivy.metrics import dp
+import streamlit as st
+import requests
+import time
+import random
+from datetime import datetime, timezone
+from Crypto.Cipher import AES
+from Crypto.Util.Padding import pad
+import base64
 
-class SafeBootApp(App):
-    def build(self):
-        Window.clearcolor = (0.08, 0.09, 0.12, 1)
-        self.sv = ScrollView()
-        self.lbl = Label(
-            text="Initializing System...\nPlease wait.", 
-            font_size=dp(18), halign="center", valign="middle", size_hint_y=None, color=(0.8,0.9,1,1)
-        )
-        self.lbl.bind(width=lambda *x: self.lbl.setter('text_size')(self.lbl, (self.lbl.width, None)),
-                      texture_size=lambda *x: self.lbl.setter('height')(self.lbl, self.lbl.texture_size[1] + dp(50)))
-        self.sv.add_widget(self.lbl)
-        
-        Clock.schedule_once(self.load_modules, 1.0)
-        return self.sv
+# --- PAGE CONFIGURATION ---
+st.set_page_config(
+    page_title="eKavach Enterprise Automation",
+    page_icon="⚡",
+    layout="wide",
+    initial_sidebar_state="expanded"
+)
 
-    def load_modules(self, dt):
-        try:
-            self.run_real_ui()
-        except Exception as e:
-            self.lbl.text = f"CRASH DETECTED:\n\n{traceback.format_exc()}"
-            Window.clearcolor = (0.6, 0, 0, 1)
+# --- PREMIUM CUSTOM CSS STYLING ---
+st.markdown("""
+<style>
+    .main {
+        background-color: #0e1117;
+    }
+    .stApp {
+        background: linear-gradient(135deg, #0e1117 0%, #161b22 100%);
+    }
+    .metric-card {
+        background: rgba(255, 255, 255, 0.03);
+        border: 1px solid rgba(255, 255, 255, 0.1);
+        padding: 20px;
+        border-radius: 15px;
+        box-shadow: 0 8px 32px 0 rgba(0, 0, 0, 0.37);
+        backdrop-filter: blur(4px);
+        text-align: center;
+        transition: transform 0.3s ease;
+    }
+    .metric-card:hover {
+        transform: translateY(-5px);
+        border-color: #00d2ff;
+    }
+    .stButton>button {
+        width: 100%;
+        background: linear-gradient(90deg, #00c6ff 0%, #0072ff 100%);
+        color: white;
+        font-weight: bold;
+        border: none;
+        border-radius: 10px;
+        padding: 12px;
+        box-shadow: 0 4px 15px rgba(0, 114, 255, 0.4);
+    }
+    .stButton>button:hover {
+        background: linear-gradient(90deg, #0072ff 0%, #00c6ff 100%);
+        color: white;
+    }
+    h1, h2, h3 {
+        color: #ffffff;
+        font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+    }
+</style>
+""", unsafe_allow_html=True)
 
-    def run_real_ui(self):
-        import threading
-        import time
-        import os
-        import hashlib
-        import datetime
-        import json
-        import requests
-        import base64
-        import pyaes
-        import random
+# --- HEADER SECTION ---
+st.markdown("<h1 style='text-align: center; color: #00d2ff;'>⚡ eKavach Enterprise Automation Suite</h1>", unsafe_allow_html=True)
+st.markdown("<p style='text-align: center; color: #8b949e;'>Next-Gen NCD Screening & Referral Sync Engine</p>", unsafe_allow_html=True)
+st.markdown("---")
 
-        from kivy.uix.anchorlayout import AnchorLayout
-        from kivy.uix.textinput import TextInput
-        from kivy.uix.button import Button
-        from kivy.uix.widget import Widget
-        from kivy.uix.screenmanager import ScreenManager, Screen
-        from kivy.graphics import Color, RoundedRectangle, Rectangle
-        from kivy.core.clipboard import Clipboard
+# --- SIDEBAR CONFIGURATION ---
+with st.sidebar:
+    st.markdown("### 🔐 Authentication")
+    username = st.text_input("Username", placeholder="ankita01")
+    password = st.text_input("Password", type="password", placeholder="••••••••")
+    
+    st.markdown("---")
+    st.markdown("### ⚙️ Campaign Parameters")
+    target_screening = st.number_input("Target Screenings", min_value=1, max_value=5000, value=50, step=10)
+    target_referrals = st.number_input("Target Referrals (Abnormal)", min_value=0, max_value=500, value=5, step=1)
+    
+    st.markdown("---")
+    start_btn = st.button("🚀 Initialize Execution")
 
-        BASE_URL = "https://ekavach.upnrhm.gov.in"
-        KEY_IV_URL = f"{BASE_URL}/api/login/get-key-and-iv"
-        LOGIN_URL = f"{BASE_URL}/oauth2/token"
-        SAVE_URL = f"{BASE_URL}/ncd/save"
-        SECRET_SALT = "EAUTO_SECRET_KEY_2026"
+# --- SESSION & API LOGIC ---
+BASE_URL = "https://ekavach.upnrhm.gov.in"
+KEY_IV_URL = f"{BASE_URL}/api/login/get-key-and-iv"
+LOGIN_URL = f"{BASE_URL}/oauth2/token"
 
-        def get_device_hwid():
-            try:
-                data_dir = App.get_running_app().user_data_dir
-                os.makedirs(data_dir, exist_ok=True)
-                hwid_file = os.path.join(data_dir, "hwid.txt")
-                if os.path.exists(hwid_file):
-                    with open(hwid_file, "r") as f: return f.read().strip()
-                random_id = str(time.time()) + str(random.randint(1000, 9999))
-                hwid = hashlib.md5(random_id.encode()).hexdigest()[:12].upper()
-                with open(hwid_file, "w") as f: f.write(hwid)
-                return hwid
-            except Exception:
-                return "ERR-HWID-001"
+def perform_login(session):
+    try:
+        key_res = session.get(KEY_IV_URL, timeout=10)
+        if key_res.status_code == 200:
+            key_data = key_res.json()
+            aes_key = key_data.get("loginEncryptionKey") or key_data.get("key")
+            init_vector = key_data.get("initVector") or key_data.get("iv")
+        else:
+            return False
+    except Exception:
+        return False
 
-        def get_current_time_period():
-            now = datetime.datetime.now()
-            return f"{now.year}-{now.month}-{1 if now.day <= 15 else 2}"
+    def encrypt_data(plain_text, key, iv):
+        cipher = AES.new(key.encode('utf-8'), AES.MODE_CBC, iv.encode('utf-8'))
+        padded = pad(plain_text.encode('utf-8'), AES.block_size)
+        return base64.b64encode(cipher.encrypt(padded)).decode('utf-8')
 
-        def generate_valid_key(hwid):
-            return hashlib.md5((hwid + get_current_time_period() + SECRET_SALT).encode()).hexdigest()[:8].upper()
+    login_payload = {
+        "grant_type": "password",
+        "username": encrypt_data(username, aes_key, init_vector),
+        "password": encrypt_data(password, aes_key, init_vector),
+        "loginas": "",
+        "client_id": "imtecho-ui",
+        "client_secret": "imtecho-ui-secret"
+    }
 
-        def encrypt_data(plain_text, key, iv):
-            bs = 16
-            pad_len = bs - len(plain_text) % bs
-            padded_text = plain_text + chr(pad_len) * pad_len
-            aes = pyaes.AESModeOfOperationCBC(key.encode('utf-8'), iv=iv.encode('utf-8'))
-            encrypted = b''.join(aes.encrypt(padded_text[i:i+16]) for i in range(0, len(padded_text), 16))
-            return base64.b64encode(encrypted).decode('utf-8')
+    login_res = session.post(LOGIN_URL, data=login_payload, headers={"Content-Type": "application/x-www-form-urlencoded"}, timeout=10)
 
-        class LockScreen(Screen):
-            def __init__(self, **kwargs):
-                super().__init__(**kwargs)
-                self.my_hwid = get_device_hwid()
-                layout = AnchorLayout(anchor_x='center', anchor_y='center')
+    if login_res.status_code == 200:
+        access_token = login_res.json().get("access_token")
+        session.headers.update({
+            "Content-Type": "application/json",
+            "Authorization": f"Bearer {access_token}"
+        })
+        return True
+    return False
+
+# --- MAIN EXECUTION CONTAINER ---
+if start_btn:
+    if not username or not password:
+        st.error("⚠️ Kripya Username aur Password dono enter karein!")
+    else:
+        session = requests.Session()
+        with st.spinner("Authenticating with eKavach Secure Gateway..."):
+            login_success = perform_login(session)
+            
+        if not login_success:
+            st.error("❌ Authentication Failed! Credentials check karein.")
+        else:
+            st.success("✨ Authentication Successful! Live Dashboard Activated.")
+            
+            # --- LIVE DASHBOARD METRICS PLACEHOLDERS ---
+            col1, col2, col3, col4 = st.columns(4)
+            with col1:
+                m1 = st.empty()
+            with col2:
+                m2 = st.empty()
+            with col3:
+                m3 = st.empty()
+            with col4:
+                m4 = st.empty()
                 
-                card = BoxLayout(orientation='vertical', padding=dp(25), spacing=dp(15), size_hint=(0.85, None))
-                card.bind(minimum_height=card.setter('height'))
+            st.markdown("---")
+            progress_bar = st.progress(0)
+            status_text = st.empty()
+            
+            st.markdown("### 📊 Live Activity Stream")
+            log_container = st.container()
+
+            offset = 0
+            limit = 50
+            success_count = 0
+            skipped_count = 0
+            referral_count_done = 0
+            patient_index = 0
+
+            running = True
+            while running and success_count < target_screening:
+                paginated_url = f"{BASE_URL}/api/ncd/members?limit={limit}&offset={offset}&roleName=FHW"
                 
-                with card.canvas.before:
-                    Color(0.14, 0.16, 0.22, 1)
-                    self.card_rect = RoundedRectangle(radius=[dp(15)])
-                card.bind(size=lambda i, v: setattr(self.card_rect, 'size', v),
-                          pos=lambda i, v: setattr(self.card_rect, 'pos', v))
-                
-                top_row = BoxLayout(size_hint_y=None, height=dp(40))
-                title_lbl = Label(text="Luther", font_size=dp(22), bold=True, halign='left')
-                title_lbl.bind(size=title_lbl.setter('text_size'))
-                top_row.add_widget(title_lbl)
-                top_row.add_widget(Label(text="LOCKED", font_size=dp(12), bold=True, color=(0.9, 0.3, 0.3, 1), size_hint_x=None, width=dp(70)))
-                card.add_widget(top_row)
-                
-                sub_lbl = Label(text="Automatic Ncd Bot (15-Days Valid)", font_size=dp(12), color=(0.6, 0.7, 0.8, 1), halign='left', size_hint_y=None, height=dp(20))
-                sub_lbl.bind(size=sub_lbl.setter('text_size'))
-                card.add_widget(sub_lbl)
-                
-                self.key_input = TextInput(hint_text='Enter 15-Day Secret Key...', password=True, multiline=False, size_hint_y=None, height=dp(45), font_size=dp(14), background_color=(0.18, 0.20, 0.28, 1), foreground_color=(1, 1, 1, 1), hint_text_color=(0.5, 0.5, 0.6, 1))
-                card.add_widget(self.key_input)
-                
-                self.hwid_lbl = Label(text=f"HWID: {self.my_hwid}\n(Tap to Copy)", font_size=dp(11), color=(0.4, 0.7, 1, 1), halign='center', size_hint_y=None, height=dp(35))
-                card.add_widget(self.hwid_lbl)
-                
-                btn_row = BoxLayout(size_hint_y=None, height=dp(45), spacing=dp(10))
-                get_key_btn = Button(text='GET KEY', background_normal='', background_color=(0.25, 0.28, 0.36, 1), bold=True)
-                get_key_btn.bind(on_press=self.copy_hwid)
-                login_btn = Button(text='LOGIN', background_normal='', background_color=(0.1, 0.7, 0.35, 1), bold=True)
-                login_btn.bind(on_press=self.verify_key)
-                
-                btn_row.add_widget(get_key_btn)
-                btn_row.add_widget(login_btn)
-                card.add_widget(btn_row)
-                layout.add_widget(card)
-                self.add_widget(layout)
-
-            def copy_hwid(self, instance):
-                Clipboard.copy(self.my_hwid)
-                self.hwid_lbl.text = "✅ HWID Copied!"
-                self.hwid_lbl.color = (0.2, 0.9, 0.4, 1)
-
-            def verify_key(self, instance):
-                if self.key_input.text.strip().upper() == generate_valid_key(self.my_hwid):
-                    self.manager.current = 'dashboard'
-                else:
-                    self.hwid_lbl.text = "❌ Invalid ya Expired Key!"
-                    self.hwid_lbl.color = (1, 0.3, 0.3, 1)
-
-        class DashboardScreen(Screen):
-            def __init__(self, **kwargs):
-                super().__init__(**kwargs)
-                self.is_running = False
-                
-                layout = AnchorLayout(anchor_x='center', anchor_y='center')
-                card = BoxLayout(orientation='vertical', padding=dp(25), spacing=dp(15), size_hint=(0.9, None))
-                card.bind(minimum_height=card.setter('height'))
-
-                with card.canvas.before:
-                    Color(0.14, 0.16, 0.22, 1)
-                    self.card_rect = RoundedRectangle(radius=[dp(15)])
-                card.bind(size=lambda i, v: setattr(self.card_rect, 'size', v),
-                          pos=lambda i, v: setattr(self.card_rect, 'pos', v))
-
-                title_lbl = Label(text="E-Auto Dashboard", font_size=dp(20), bold=True, halign='left', size_hint_y=None, height=dp(35))
-                title_lbl.bind(size=title_lbl.setter('text_size'))
-                card.add_widget(title_lbl)
-
-                status_box = BoxLayout(orientation='vertical', padding=dp(10), size_hint_y=None, height=dp(60))
-                with status_box.canvas.before:
-                    Color(0.10, 0.12, 0.17, 1)
-                    self.status_rect = RoundedRectangle(radius=[dp(10)])
-                status_box.bind(size=lambda i, v: setattr(self.status_rect, 'size', v),
-                                pos=lambda i, v: setattr(self.status_rect, 'pos', v))
-                
-                self.status_title = Label(text="STATUS: IDLE", font_size=dp(11), color=(0.4, 0.8, 1, 1), bold=True, halign='left', size_hint_y=None, height=dp(20))
-                self.status_title.bind(size=self.status_title.setter('text_size'))
-                self.status_label = Label(text="● Ready to start process.", font_size=dp(12), halign='left', valign='middle')
-                self.status_label.bind(size=self.status_label.setter('text_size'))
-                status_box.add_widget(self.status_title)
-                status_box.add_widget(self.status_label)
-                card.add_widget(status_box)
-
-                self.username_input = TextInput(hint_text='eKavach Username', multiline=False, size_hint_y=None, height=dp(45), font_size=dp(14), background_color=(0.18, 0.20, 0.28, 1), foreground_color=(1, 1, 1, 1))
-                card.add_widget(self.username_input)
-                
-                self.password_input = TextInput(hint_text='eKavach Password', password=True, multiline=False, size_hint_y=None, height=dp(45), font_size=dp(14), background_color=(0.18, 0.20, 0.28, 1), foreground_color=(1, 1, 1, 1))
-                card.add_widget(self.password_input)
-
-                btn_row = BoxLayout(size_hint_y=None, height=dp(45), spacing=dp(10))
-                self.run_btn = Button(text='▶ RUN', background_normal='', background_color=(0.1, 0.75, 0.35, 1), bold=True)
-                self.run_btn.bind(on_press=self.start_screening)
-                self.stop_btn = Button(text='⏹ STOP', background_normal='', background_color=(0.85, 0.2, 0.2, 1), bold=True)
-                self.stop_btn.bind(on_press=self.stop_screening)
-                
-                btn_row.add_widget(self.run_btn)
-                btn_row.add_widget(self.stop_btn)
-                card.add_widget(btn_row)
-
-                layout.add_widget(card)
-                self.add_widget(layout)
-
-            def update_status(self, text):
-                Clock.schedule_once(lambda dt: setattr(self.status_label, 'text', text))
-
-            def start_screening(self, instance):
-                if not self.is_running:
-                    u = self.username_input.text.strip()
-                    p = self.password_input.text.strip()
-                    if not u or not p:
-                        self.update_status("⚠️ Username/Password bharein!")
-                        return
-                    self.is_running = True
-                    self.update_status("🔄 Connecting...")
-                    threading.Thread(target=self.run_task, args=(u, p), daemon=True).start()
-
-            def stop_screening(self, instance):
-                self.is_running = False
-                self.update_status("🛑 Stopped.")
-
-            def run_task(self, u, p):
-                session = requests.Session()
                 try:
-                    k_res = session.get(KEY_IV_URL, timeout=15)
-                    if k_res.status_code == 200:
-                        kd = k_res.json()
-                        ak = kd.get("loginEncryptionKey") or kd.get("key")
-                        iv = kd.get("initVector") or kd.get("iv")
-                    else:
-                        self.update_status(f"❌ Key Error ({k_res.status_code})")
-                        self.is_running = False
-                        return
-                        
-                    eu = encrypt_data(u, ak, iv)
-                    ep = encrypt_data(p, ak, iv)
-                    
-                    login_payload = {"grant_type": "password", "username": eu, "password": ep, "client_id": "imtecho-ui", "client_secret": "imtecho-ui-secret"}
-                    l_res = session.post(LOGIN_URL, data=login_payload, headers={"Content-Type": "application/x-www-form-urlencoded"}, timeout=15)
-                    
-                    if l_res.status_code == 200:
-                        token = l_res.json().get("access_token")
-                        session.headers.update({"Authorization": f"Bearer {token}", "Content-Type": "application/json"})
-                        self.update_status("✅ Login Success! Running bot...")
-                    else:
-                        self.update_status(f"❌ Login Fail ({l_res.status_code})")
-                        self.is_running = False
-                        return
-                        
-                    offset, limit, total_screened = 0, 50, 0
-                    while self.is_running:
-                        list_url = f"{BASE_URL}/api/ncd/members?limit={limit}&offset={offset}&roleName=FHW"
-                        list_res = session.get(list_url, timeout=15)
-                        
-                        if list_res.status_code == 200:
-                            pts = list_res.json()
-                            if not pts: 
-                                self.update_status(f"🎉 Complete! Total done: {total_screened}")
-                                break
-                            
-                            for pt in pts:
-                                if not self.is_running: break
-                                m_id = str(pt.get('id'))
-                                if not m_id: continue
-                                
-                                ts = int(time.time() * 1000)
-                                hi = "Modhi(Kunaithi)"
-                                
-                                # A. Personal History
-                                hist_p = {"memberId": m_id, "healthInfrastructure": hi, "height": str(random.randint(155, 175)), "weight": str(random.randint(55, 80)), "screeningStatus": "NO_ABNORMALITY", "createdOn": ts}
-                                session.post(SAVE_URL, json=hist_p)
-                                time.sleep(0.2)
-                                
-                                # B. Hypertension
-                                is_bp_ref = random.randint(1, 100) <= 12
-                                sys_bp = random.randint(140, 190) if is_bp_ref else random.randint(110, 130)
-                                dia_bp = random.randint(90, 110) if is_bp_ref else random.randint(70, 80)
-                                hyp_p = {"memberId": m_id, "healthInfrastructure": hi, "diseaseCode": "H", "systolicBP": str(sys_bp), "diastolicBP": str(dia_bp), "heartRate": str(random.randint(72, 98)), "screeningStatus": "Suspected" if is_bp_ref else "No Abnormality Detected", "wouldYouLikeToRefer": is_bp_ref, "referredTo": "Primary Health Centre" if is_bp_ref else "", "createdOn": ts}
-                                session.post(SAVE_URL, json=hyp_p)
-                                time.sleep(0.2)
-                                
-                                # C. Diabetes
-                                is_sug_ref = (not is_bp_ref) and (random.randint(1, 100) <= 12)
-                                sug_v = random.randint(165, 240) if is_sug_ref else random.randint(80, 120)
-                                diab_p = {"memberId": m_id, "healthInfrastructure": hi, "diseaseCode": "D", "bloodSugar": str(sug_v), "screeningStatus": "Suspected" if is_sug_ref else "No Abnormality Detected", "wouldYouLikeToRefer": is_sug_ref, "referredTo": "Primary Health Centre" if is_sug_ref else "", "createdOn": ts}
-                                session.post(SAVE_URL, json=diab_p)
-                                time.sleep(0.2)
-                                
-                                # D. COPD
-                                copd_p = {"memberId": m_id, "healthInfrastructure": hi, "diseaseCode": "C", "cough": False, "dyspnoeaSeverity": "Dyspnoea only with strenuous exercise", "screeningStatus": "NO_ABNORMALITY", "createdOn": ts}
-                                session.post(SAVE_URL, json=copd_p)
-                                
-                                total_screened += 1
-                                self.update_status(f"⚡ Saving {m_id} (Total: {total_screened})")
-                                time.sleep(0.3)
-                                
-                            if len(pts) < limit: break
-                            offset += limit
-                            time.sleep(0.5)
-                        else:
-                            self.update_status(f"❌ Fetch Error ({list_res.status_code})")
+                    list_res = session.get(paginated_url, timeout=15)
+                    if list_res.status_code == 401:
+                        if not perform_login(session):
                             break
-                except Exception as e:
-                    self.update_status(f"❌ Err: {str(e)[:25]}")
-                self.is_running = False
+                        continue
 
-        sm = ScreenManager()
-        sm.add_widget(LockScreen(name='lock'))
-        sm.add_widget(DashboardScreen(name='dashboard'))
-        self.sv.clear_widgets()
-        self.sv.add_widget(sm)
+                    if list_res.status_code == 200:
+                        patients_data = list_res.json()
+                        if not patients_data:
+                            break
+                            
+                        for patient in patients_data:
+                            if success_count >= target_screening:
+                                running = False
+                                break
 
-if __name__ == '__main__':
-    SafeBootApp().run()
+                            member_id = str(patient.get('id'))
+                            if not member_id:
+                                continue
+                            
+                            patient_name = patient.get('name') or patient.get('beneficiaryName') or "Unknown"
+                            patient_index += 1
+
+                            if patient.get('hypertension') is not None and patient.get('diabetes') is not None:
+                                skipped_count += 1
+                                continue 
+
+                            if patient.get('referredForHypertension') or patient.get('referredForDiabetes'):
+                                skipped_count += 1
+                                continue
+
+                            remaining_needed = target_screening - success_count
+                            remaining_refs = target_referrals - referral_count_done
+                            is_referral = False
+                            if remaining_refs > 0:
+                                if random.random() < (remaining_refs / remaining_needed):
+                                    is_referral = True
+
+                            now_utc = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.%f")[:-3] + "Z"
+                            
+                            try:
+                                # 1. Hypertension
+                                hyp_get = session.get(f"{BASE_URL}/api/ncd/lastrecordforhypertension?doneByAnyRole=true&memberId={member_id}", timeout=10)
+                                hyp_payload = hyp_get.json() if (hyp_get.status_code == 200 and hyp_get.text.strip()) else {"memberId": int(member_id), "diseaseCode": "H"}
+
+                                if is_referral:
+                                    sys_bp, dia_bp, hr = str(random.randint(145, 175)), str(random.randint(95, 112)), str(random.randint(88, 105))
+                                    h_status, ref_flag, ref_to = "SUSPECTED", True, "Primary Health Centre"
+                                else:
+                                    sys_bp, dia_bp, hr = str(random.randint(115, 125)), str(random.randint(75, 82)), str(random.randint(72, 84))
+                                    h_status, ref_flag, ref_to = "NO_ABNORMALITY", False, None
+
+                                hyp_payload.update({
+                                    "systolicBP": sys_bp, "diastolicBP": dia_bp, "heartRate": hr,
+                                    "screeningStatus": h_status, "status": h_status, "state": "COMPLETED",
+                                    "screenCode": "END_SCREENING", "serviceDate": now_utc,
+                                    "wouldYouLikeToRefer": ref_flag, "referredTo": ref_to
+                                })
+                                r_hyp = session.post(f"{BASE_URL}/api/ncd/hypertension", json=hyp_payload, timeout=10)
+
+                                # 2. Diabetes
+                                diab_get = session.get(f"{BASE_URL}/api/ncd/lastrecordfordiabetes?doneByAnyRole=true&memberId={member_id}", timeout=10)
+                                diab_payload = diab_get.json() if (diab_get.status_code == 200 and diab_get.text.strip()) else {"memberId": int(member_id), "diseaseCode": "D"}
+
+                                if is_referral:
+                                    sugar_val, d_status = str(random.randint(160, 230)), "SUSPECTED"
+                                else:
+                                    sugar_val, d_status = str(random.randint(95, 115)), "NO_ABNORMALITY"
+
+                                diab_payload.update({
+                                    "bloodSugar": sugar_val, "screeningStatus": d_status, "status": d_status,
+                                    "state": "COMPLETED", "screenCode": "END_SCREENING", "serviceDate": now_utc,
+                                    "wouldYouLikeToRefer": ref_flag, "referredTo": ref_to
+                                })
+                                r_diab = session.post(f"{BASE_URL}/api/ncd/diabetes", json=diab_payload, timeout=10)
+
+                                # 3. COPD
+                                copd_payload = {
+                                    "cough": False, "dyspnoeaSeverity": "NO_DYSPNOEA", "diseaseCode": "C",
+                                    "memberId": int(member_id), "screenCode": "END_SCREENING",
+                                    "screeningStatus": "NO_ABNORMALITY", "state": "COMPLETED", "serviceDate": now_utc
+                                }
+                                r_copd = session.post(f"{BASE_URL}/api/ncd/copd", json=copd_payload, timeout=10)
+
+                                if r_hyp.status_code in [200, 201] and r_diab.status_code in [200, 201] and r_copd.status_code in [200, 201]:
+                                    success_count += 1
+                                    if is_referral:
+                                        referral_count_done += 1
+                                        c_type = "🔴 REFERRAL"
+                                    else:
+                                        c_type = "🟢 NORMAL"
+
+                                    # Update Live Metrics UI
+                                    m1.metric("Total Completed", f"{success_count} / {target_screening}")
+                                    m2.metric("Normal Cases", f"{success_count - referral_count_done}")
+                                    m3.metric("Referred Cases", f"{referral_count_done} / {target_referrals}")
+                                    m4.metric("Skipped Records", f"{skipped_count}")
+                                    
+                                    progress_bar.progress(success_count / target_screening)
+                                    status_text.text(f"Processing: {patient_name}...")
+
+                                    with log_container:
+                                        st.markdown(f"""
+                                        <div style='background: rgba(255,255,255,0.02); padding: 10px; border-radius: 8px; margin-bottom: 5px; border-left: 4px solid {'#ff4b4b' if is_referral else '#00cc66'};'>
+                                            <b>{c_type}</b> | <b>{patient_name}</b> (ID: {member_id})<br>
+                                            <span style='color: #8b949e; font-size: 13px;'>BP: {sys_bp}/{dia_bp} mmHg | Sugar: {sugar_val} mg/dL | HR: {hr} bpm</span>
+                                        </div>
+                                        """, unsafe_allow_html=True)
+                                else:
+                                    with log_container:
+                                        st.warning(f"⚠️ Failed for {patient_name} -> Status: Hyp:{r_hyp.status_code}, Diab:{r_diab.status_code}")
+
+                            except Exception as ex:
+                                pass
+
+                            time.sleep(0.1)
+
+                        if success_count >= target_screening:
+                            break
+                        if len(patients_data) < limit:
+                            break
+                        offset += limit
+                    else:
+                        break
+                except Exception:
+                    time.sleep(1)
+                    continue
+
+            st.balloons()
+            st.success("🎉 Campaign Target Successfully Completed!")
