@@ -1,5 +1,6 @@
 from kivy.app import App
 from kivy.uix.boxlayout import BoxLayout
+from kivy.uix.gridlayout import GridLayout
 from kivy.uix.label import Label
 from kivy.uix.textinput import TextInput
 from kivy.uix.button import Button
@@ -16,49 +17,62 @@ import base64
 
 class EKavachApp(App):
     def build(self):
-        self.title = "eKavach Auto Bot"
+        self.title = "eKavach Pro Automation"
+        self.running_flag = False
         
-        layout = BoxLayout(orientation='vertical', padding=15, spacing=10)
+        root = BoxLayout(orientation='vertical', padding=12, spacing=8)
         
-        # Title
-        layout.add_widget(Label(text="[b]eKavach Mobile Bot[/b]", markup=True, font_size=20, size_hint_y=None, height=40))
+        # Header Title
+        root.add_widget(Label(text="[b]eKavach NCD Automation Suite[/b]", markup=True, font_size=18, size_hint_y=None, height=35))
         
-        # Inputs
-        layout.add_widget(Label(text="Username:", size_hint_y=None, height=25))
-        self.username_input = TextInput(text="ankita01", multiline=False, size_hint_y=None, height=40)
-        layout.add_widget(self.username_input)
+        # Form Grid
+        form_layout = GridLayout(cols=2, spacing=8, size_hint_y=None, height=190)
         
-        layout.add_widget(Label(text="Password:", size_hint_y=None, height=25))
-        self.password_input = TextInput(password=True, multiline=False, size_hint_y=None, height=40)
-        layout.add_widget(self.password_input)
+        form_layout.add_widget(Label(text="Username:", halign="left"))
+        self.username_input = TextInput(text="", hint_text="Apna Username dalein", multiline=False, size_hint_y=None, height=40)
+        form_layout.add_widget(self.username_input)
         
-        layout.add_widget(Label(text="Target Screenings:", size_hint_y=None, height=25))
+        form_layout.add_widget(Label(text="Password:", halign="left"))
+        self.password_input = TextInput(text="", hint_text="Password dalein", password=True, multiline=False, size_hint_y=None, height=40)
+        form_layout.add_widget(self.password_input)
+        
+        form_layout.add_widget(Label(text="Target Screenings:", halign="left"))
         self.target_input = TextInput(text="50", multiline=False, size_hint_y=None, height=40)
-        layout.add_widget(self.target_input)
+        form_layout.add_widget(self.target_input)
         
-        layout.add_widget(Label(text="Target Referrals:", size_hint_y=None, height=25))
+        form_layout.add_widget(Label(text="Target Referrals:", halign="left"))
         self.ref_input = TextInput(text="5", multiline=False, size_hint_y=None, height=40)
-        layout.add_widget(self.ref_input)
+        form_layout.add_widget(self.ref_input)
         
-        # Start Button
-        self.start_btn = Button(text="Start Automation", size_hint_y=None, height=50, background_color=(0, 0.7, 1, 1))
-        self.start_btn.bind(on_press=self.start_thread)
-        layout.add_widget(self.start_btn)
+        root.add_widget(form_layout)
         
-        # Log Output Console
-        layout.add_widget(Label(text="Live Logs:", size_hint_y=None, height=25))
+        # Action Buttons Layout (Start & Stop)
+        btn_layout = BoxLayout(orientation='horizontal', spacing=10, size_hint_y=None, height=45)
+        
+        self.start_btn = Button(text="Start Automation", background_color=(0, 0.6, 1, 1))
+        self.start_btn.bind(on_press=self.start_automation)
+        btn_layout.add_widget(self.start_btn)
+        
+        self.stop_btn = Button(text="Stop", background_color=(1, 0.2, 0.2, 1), disabled=True)
+        self.stop_btn.bind(on_press=self.stop_automation)
+        btn_layout.add_widget(self.stop_btn)
+        
+        root.add_widget(btn_layout)
+        
+        # Live Logs Console
+        root.add_widget(Label(text="[b]Live Activity Logs:[/b]", markup=True, size_hint_y=None, height=25))
         
         scroll = ScrollView(size_hint=(1, 1))
-        self.log_label = Label(text="Ready to start...\n", size_hint_y=None, text_size=(350, None))
+        self.log_label = Label(text="System ready. Enter credentials and click Start.\n", size_hint_y=None, text_size=(340, None), halign="left", valign="top")
         self.log_label.bind(texture_size=self.update_text_size)
         scroll.add_widget(self.log_label)
-        layout.add_widget(scroll)
+        root.add_widget(scroll)
         
-        return layout
+        return root
 
     def update_text_size(self, instance, value):
         instance.text_size = (value[0], None)
-        instance.height = value[1]
+        instance.height = max(value[1], 200)
 
     def log(self, message):
         Clock.schedule_once(lambda dt: self.append_log(message))
@@ -66,23 +80,36 @@ class EKavachApp(App):
     def append_log(self, message):
         self.log_label.text += message + "\n"
 
-    def start_thread(self, instance):
-        self.start_btn.disabled = True
-        threading.Thread(target=self.run_bot).start()
-
-    def run_bot(self):
+    def start_automation(self, instance):
         username = self.username_input.text.strip()
         password = self.password_input.text.strip()
         
+        if not username or not password:
+            self.log("[ERROR] Kripya Username aur Password dono enter karein!")
+            return
+            
         try:
             target_screening = int(self.target_input.text.strip())
             target_referrals = int(self.ref_input.text.strip())
         except ValueError:
-            self.log("[ERROR] Target aur Referrals mein valid number dalein!")
-            self.start_btn.disabled = False
+            self.log("[ERROR] Target aur Referrals mein sahi number dalein!")
             return
 
-        self.log("[INFO] Connecting to eKavach...")
+        self.running_flag = True
+        self.start_btn.disabled = True
+        self.stop_btn.disabled = False
+        self.log_label.text = "" # Clear previous logs
+        
+        threading.Thread(target=self.run_bot, args=(username, password, target_screening, target_referrals)).start()
+
+    def stop_automation(self, instance):
+        self.running_flag = False
+        self.log("\n[STOPPED] User ne process rok diya hai.")
+        self.start_btn.disabled = False
+        self.stop_btn.disabled = True
+
+    def run_bot(self, username, password, target_screening, target_referrals):
+        self.log("[INFO] Connecting and authenticating with eKavach...")
         session = requests.Session()
         BASE_URL = "https://ekavach.upnrhm.gov.in"
         KEY_IV_URL = f"{BASE_URL}/api/login/get-key-and-iv"
@@ -126,11 +153,12 @@ class EKavachApp(App):
             return False
 
         if not perform_login():
-            self.log("[ERROR] Login Failed! Credentials check karein.")
+            self.log("[ERROR] Login Failed! Credentials galat ho sakte hain.")
             self.start_btn.disabled = False
+            self.stop_btn.disabled = True
             return
 
-        self.log("[SUCCESS] Logged in successfully!")
+        self.log("[SUCCESS] Login successful! Searching patient records...")
         
         offset = 0
         limit = 50
@@ -138,11 +166,14 @@ class EKavachApp(App):
         skipped_count = 0
         referral_count_done = 0
 
-        while success_count < target_screening:
+        while self.running_flag and success_count < target_screening:
             paginated_url = f"{BASE_URL}/api/ncd/members?limit={limit}&offset={offset}&roleName=FHW"
             try:
+                self.log(f"[FETCHING] Batch offset {offset} se data laya ja raha hai...")
                 list_res = session.get(paginated_url, timeout=15)
+                
                 if list_res.status_code == 401:
+                    self.log("[AUTH] Token expire ho gaya, refreshing...")
                     if not perform_login():
                         break
                     continue
@@ -150,10 +181,11 @@ class EKavachApp(App):
                 if list_res.status_code == 200:
                     patients_data = list_res.json()
                     if not patients_data:
+                        self.log("[DONE] Portal par aur records nahi bache.")
                         break
                         
                     for patient in patients_data:
-                        if success_count >= target_screening:
+                        if not self.running_flag or success_count >= target_screening:
                             break
 
                         member_id = str(patient.get('id'))
@@ -243,8 +275,9 @@ class EKavachApp(App):
                 time.sleep(1)
                 continue
 
-        self.log(f"\n[FINISHED] Total Saved: {success_count} | Referrals: {referral_count_done}")
+        self.log(f"\n--- CAMPAIGN FINISHED ---\nSaved: {success_count} | Referrals: {referral_count_done}")
         self.start_btn.disabled = False
+        self.stop_btn.disabled = True
 
 if __name__ == '__main__':
     EKavachApp().run()
