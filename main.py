@@ -3,9 +3,15 @@ import requests
 import time
 import random
 from datetime import datetime, timezone
-from Crypto.Cipher import AES
-from Crypto.Util.Padding import pad
-import base64
+
+# Safe import for PyCryptodome to prevent crash if dependency is missing
+try:
+    from Crypto.Cipher import AES
+    from Crypto.Util.Padding import pad
+    import base64
+    CRYPTO_AVAILABLE = True
+except ImportError:
+    CRYPTO_AVAILABLE = False
 
 # --- PAGE CONFIGURATION ---
 st.set_page_config(
@@ -23,20 +29,6 @@ st.markdown("""
     }
     .stApp {
         background: linear-gradient(135deg, #0e1117 0%, #161b22 100%);
-    }
-    .metric-card {
-        background: rgba(255, 255, 255, 0.03);
-        border: 1px solid rgba(255, 255, 255, 0.1);
-        padding: 20px;
-        border-radius: 15px;
-        box-shadow: 0 8px 32px 0 rgba(0, 0, 0, 0.37);
-        backdrop-filter: blur(4px);
-        text-align: center;
-        transition: transform 0.3s ease;
-    }
-    .metric-card:hover {
-        transform: translateY(-5px);
-        border-color: #00d2ff;
     }
     .stButton>button {
         width: 100%;
@@ -64,6 +56,9 @@ st.markdown("<h1 style='text-align: center; color: #00d2ff;'>⚡ eKavach Enterpr
 st.markdown("<p style='text-align: center; color: #8b949e;'>Next-Gen NCD Screening & Referral Sync Engine</p>", unsafe_allow_html=True)
 st.markdown("---")
 
+if not CRYPTO_AVAILABLE:
+    st.error("❌ Critical Error: 'pycryptodome' library missing hai requirements.txt file mein! Kripya ise add karein.")
+
 # --- SIDEBAR CONFIGURATION ---
 with st.sidebar:
     st.markdown("### 🔐 Authentication")
@@ -84,6 +79,8 @@ KEY_IV_URL = f"{BASE_URL}/api/login/get-key-and-iv"
 LOGIN_URL = f"{BASE_URL}/oauth2/token"
 
 def perform_login(session):
+    if not CRYPTO_AVAILABLE:
+        return False
     try:
         key_res = session.get(KEY_IV_URL, timeout=10)
         if key_res.status_code == 200:
@@ -124,6 +121,8 @@ def perform_login(session):
 if start_btn:
     if not username or not password:
         st.error("⚠️ Kripya Username aur Password dono enter karein!")
+    elif not CRYPTO_AVAILABLE:
+        st.error("⚠️ Pycryptodome missing hone ki wajah se login process nahi ho sakta.")
     else:
         session = requests.Session()
         with st.spinner("Authenticating with eKavach Secure Gateway..."):
@@ -134,7 +133,6 @@ if start_btn:
         else:
             st.success("✨ Authentication Successful! Live Dashboard Activated.")
             
-            # --- LIVE DASHBOARD METRICS PLACEHOLDERS ---
             col1, col2, col3, col4 = st.columns(4)
             with col1:
                 m1 = st.empty()
@@ -205,7 +203,6 @@ if start_btn:
                             now_utc = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.%f")[:-3] + "Z"
                             
                             try:
-                                # 1. Hypertension
                                 hyp_get = session.get(f"{BASE_URL}/api/ncd/lastrecordforhypertension?doneByAnyRole=true&memberId={member_id}", timeout=10)
                                 hyp_payload = hyp_get.json() if (hyp_get.status_code == 200 and hyp_get.text.strip()) else {"memberId": int(member_id), "diseaseCode": "H"}
 
@@ -224,7 +221,6 @@ if start_btn:
                                 })
                                 r_hyp = session.post(f"{BASE_URL}/api/ncd/hypertension", json=hyp_payload, timeout=10)
 
-                                # 2. Diabetes
                                 diab_get = session.get(f"{BASE_URL}/api/ncd/lastrecordfordiabetes?doneByAnyRole=true&memberId={member_id}", timeout=10)
                                 diab_payload = diab_get.json() if (diab_get.status_code == 200 and diab_get.text.strip()) else {"memberId": int(member_id), "diseaseCode": "D"}
 
@@ -240,7 +236,6 @@ if start_btn:
                                 })
                                 r_diab = session.post(f"{BASE_URL}/api/ncd/diabetes", json=diab_payload, timeout=10)
 
-                                # 3. COPD
                                 copd_payload = {
                                     "cough": False, "dyspnoeaSeverity": "NO_DYSPNOEA", "diseaseCode": "C",
                                     "memberId": int(member_id), "screenCode": "END_SCREENING",
@@ -256,7 +251,6 @@ if start_btn:
                                     else:
                                         c_type = "🟢 NORMAL"
 
-                                    # Update Live Metrics UI
                                     m1.metric("Total Completed", f"{success_count} / {target_screening}")
                                     m2.metric("Normal Cases", f"{success_count - referral_count_done}")
                                     m3.metric("Referred Cases", f"{referral_count_done} / {target_referrals}")
@@ -272,9 +266,6 @@ if start_btn:
                                             <span style='color: #8b949e; font-size: 13px;'>BP: {sys_bp}/{dia_bp} mmHg | Sugar: {sugar_val} mg/dL | HR: {hr} bpm</span>
                                         </div>
                                         """, unsafe_allow_html=True)
-                                else:
-                                    with log_container:
-                                        st.warning(f"⚠️ Failed for {patient_name} -> Status: Hyp:{r_hyp.status_code}, Diab:{r_diab.status_code}")
 
                             except Exception as ex:
                                 pass
